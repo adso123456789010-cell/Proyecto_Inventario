@@ -1,10 +1,11 @@
 from datetime import datetime, timedelta, timezone
 import jwt
 from pwdlib import PasswordHash
+from pwdlib.hashers.argon2 import Argon2Hasher
+from pwdlib.hashers.bcrypt import BcryptHasher
 from core.config import settings
 
-# Configurar el hasher
-password_hasher = PasswordHash.recommended()
+password_hasher = PasswordHash((BcryptHasher(), Argon2Hasher()))
 
 ALGORITMO = "HS256"
 MINUTOS_EXPIRACION = 60

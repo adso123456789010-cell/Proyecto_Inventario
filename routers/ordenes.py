@@ -2,11 +2,13 @@ from fastapi import APIRouter, HTTPException, Query, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from core.database import obtener_bd
+from dependencias import obtener_usuario_actual, requerir_gerente
 from models.factura import Factura as FacturaModel
 from models.orden import Orden as OrdenModel
 from models.mecanico import Mecanico as MecanicoModel
 from models.repuesto import Repuesto as RepuestoModel
 from models.orden_repuesto import OrdenRepuesto as OrdenRepuestoModel
+from models.usuario import Usuario as UsuarioModel
 from typing import Optional, List
 from schemas.ordenes import OrdenCreate, OrdenPatch, OrdenResponse, AgregarRepuestoOrden, RepuestoEnOrdenResponse
 from sqlalchemy.orm import joinedload, selectinload
@@ -42,7 +44,8 @@ async def obtener_orden_por_id(
 @router.post("/", status_code=201)
 async def crear_orden(
     orden: OrdenCreate,
-    db: AsyncSession = Depends(obtener_bd)
+    db: AsyncSession = Depends(obtener_bd),
+    usuario: UsuarioModel = Depends(obtener_usuario_actual)
 ):
 
     consulta_mec = select(MecanicoModel).where(MecanicoModel.id == orden.mecanico_id)
@@ -69,12 +72,13 @@ async def crear_orden(
 
     return {"mensaje": "Orden creada", "orden": nueva_orden}
 
-@router.delete("/{placa}", status_code=204)
+@router.delete("/{orden_id}", status_code=204)
 async def eliminar_orden(
-    placa: str,
-    db: AsyncSession = Depends(obtener_bd)
+    orden_id: int,
+    db: AsyncSession = Depends(obtener_bd),
+    usuario: UsuarioModel = Depends(requerir_gerente)
 ):
-    sentencia = select(OrdenModel).where(OrdenModel.placa == placa)
+    sentencia = select(OrdenModel).where(OrdenModel.id == orden_id)
     resultado = await db.execute(sentencia)
     orden = resultado.scalar_one_or_none()
 
@@ -84,37 +88,6 @@ async def eliminar_orden(
     await db.delete(orden)
     await db.commit()
     return None
-
-@router.patch("/{placa}")
-async def actualizacion_parcial(
-    placa: str, 
-    orden_patch: OrdenPatch,
-    db: AsyncSession = Depends(obtener_bd)
-):
-    # SELECT * FROM ordenes WHERE placa == placa
-    sentencia = select(OrdenModel).where(OrdenModel.placa == placa)
-    resultado = await db.execute(sentencia)
-    orden = resultado.scalar_one_or_none()
-
-    if not orden:
-        raise HTTPException(status_code=404, detail="La orden no existe")
-
-    datos_a_actualizar = orden_patch.model_dump(exclude_unset=True)
-
-    if "nuevo_estado" in datos_a_actualizar:
-        datos_a_actualizar["estado"] = datos_a_actualizar.pop("nuevo_estado")
-
-    for campo, valor in datos_a_actualizar.items():
-        setattr(orden, campo, valor)
-
-    try:
-        await db.commit()
-        await db.refresh(orden)
-    except Exception:
-        await db.rollback()
-        raise HTTPException(status_code=500, detail="Error aplicando la actualización parcial.")
-
-    return {"mensaje": "La orden ha sido actualizada con éxito", "orden": orden}
 
 @router.post("/{orden_id}/repuestos", status_code=201, response_model=RepuestoEnOrdenResponse)
 async def agregar_repuesto_a_orden(
@@ -170,7 +143,8 @@ async def agregar_repuesto_a_orden(
 async def actualizar_orden_parcial(
     orden_id: int,
     orden_patch: OrdenPatch,
-    db: AsyncSession = Depends(obtener_bd)
+    db: AsyncSession = Depends(obtener_bd),
+    usuario: UsuarioModel = Depends(obtener_usuario_actual)
 ):
     # Cargamos la orden junto con su mecánico y sus repuestos usados
     sentencia = (

@@ -6,7 +6,9 @@ from typing import List
 
 from core.database import obtener_bd
 from models.mecanico import Mecanico as MecanicoModel
+from models.usuario import Usuario as UsuarioModel
 from schemas.mecanicos import MecanicoCreate, MecanicoResponse
+from dependencias import requerir_gerente
 
 router = APIRouter(prefix="/mecanicos", tags=["Gestión de Mecánicos"])
 
@@ -38,7 +40,8 @@ async def obtener_mecanico_por_id(
 @router.post("/", response_model=MecanicoResponse, status_code=201)
 async def crear_mecanico(
     mecanico: MecanicoCreate, 
-    db: AsyncSession = Depends(obtener_bd)
+    db: AsyncSession = Depends(obtener_bd),
+    usuario: UsuarioModel = Depends(requerir_gerente)
 ):
     # Validamos que el documento no esté registrado previamente
     sentencia_check = select(MecanicoModel).where(MecanicoModel.documento == mecanico.documento)
@@ -63,7 +66,8 @@ async def crear_mecanico(
 @router.delete("/{mecanico_id}", status_code=204)
 async def desactivar_mecanico(
     mecanico_id: int, 
-    db: AsyncSession = Depends(obtener_bd)
+    db: AsyncSession = Depends(obtener_bd),
+    usuario: UsuarioModel = Depends(requerir_gerente)
 ):
     sentencia = select(MecanicoModel).where(MecanicoModel.id == mecanico_id)
     resultado = await db.execute(sentencia)

@@ -4,7 +4,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
-from core.config import Settings
+from core.config import settings
 from core.database import obtener_bd
 from core.security import ALGORITMO
 from models.usuario import Usuario as UsuarioModel
@@ -22,7 +22,7 @@ async def obtener_usuario_actual(
         headers={"WWW-Authenticate": "Bearer"}
     )
     try:
-        payload = jwt.decode(token, Settings.SECRET_KEY, algorithms=[ALGORITMO])
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[ALGORITMO])
         email: str = payload.get("sub")
         if email is None:
             raise excepcion_credenciales
@@ -30,7 +30,7 @@ async def obtener_usuario_actual(
         raise excepcion_credenciales
 
     resultado = await db.execute(select(UsuarioModel).where(UsuarioModel.email == email))
-    usuario = resultado.scalar_one_or_none
+    usuario = resultado.scalar_one_or_none()
 
     if usuario is None or not usuario.activo:
         raise excepcion_credenciales
